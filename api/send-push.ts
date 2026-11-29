@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import webpush from 'web-push';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { isStaff } from './_auth.js';
+import { notifyStaff } from './_push.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -8,39 +9,15 @@ const supabase = createClient(
   { db: { schema: 'djkj' } }
 );
 
-webpush.setVapidDetails(
-  'mailto:bookings@djkjatx.com',
-  process.env.VAPID_PUBLIC_KEY!,
-  process.env.VAPID_PRIVATE_KEY!
-);
-
+// Staff-only. Server code should import notifyStaff() from ./_push instead of calling this over HTTP.
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!(await isStaff(supabase, req))) return res.status(401).json({ error: 'Unauthorized' });
 
   const { title, body, url } = req.body ?? {};
   if (!title) return res.status(400).json({ error: 'title is required' });
 
-  const { data: subs, error } = await supabase.from('push_subscriptions').select('*');
-  if (error) return res.status(500).json({ error: error.message });
-  if (!subs?.length) return res.status(200).json({ success: true, sent: 0 });
-
-  const payload = JSON.stringify({ title, body: body ?? '', url: url ?? '/dashboard' });
-
-  const results = await Promise.allSettled(
-    subs.map((sub) =>
-      webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        payload
-      ).catch(async (err) => {
-        // Remove stale subscriptions (410 Gone)
-        if (err.statusCode === 410) {
-          await supabase.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
-        }
-        throw err;
-      })
-    )
-  );
-
-  const sent = results.filter((r) => r.status === 'fulfilled').length;
-  return res.status(200).json({ success: true, sent });
+  const result = await notifyStaff(supabase, { title, body, url });
+  if (result.error) return res.status(500).json({ error: result.error });
+  return res.status(200).json({ success: true, sent: result.sent });
 }

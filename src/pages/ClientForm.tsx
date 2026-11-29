@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../supabase';
+import { isMissingFunction } from '../lib/rollout';
 import type { Booking } from '../types';
 import { sendEmail } from '../lib/email';
 
@@ -65,7 +66,10 @@ export default function ClientForm() {
         return;
       }
 
-      const { data, error: err } = await supabase.rpc('get_inquiry_form', { p_token: token });
+      let { data, error: err } = await supabase.rpc('get_inquiry_form', { p_token: token });
+      if (isMissingFunction(err)) {
+        ({ data, error: err } = await supabase.from('bookings').select('*, clients(*)').eq('inquiry_token', token).single());
+      }
 
       if (err || !data) {
         setError('This link is invalid or has expired.');
@@ -117,21 +121,30 @@ export default function ClientForm() {
     // Extract package name without price info for storage
     const pkgName = packagePref ? packagePref.split(' ($')[0] : null;
 
-    const { error: updateError } = await supabase.rpc('submit_inquiry_form', {
-      p_token: token,
-      p_data: {
-        event_date: eventDate,
-        event_type: eventType === 'Other' ? `Other: ${eventTypeOther.trim()}` : eventType,
-        event_type_other: eventType === 'Other' ? eventTypeOther.trim() : null,
-        venue_type: venueType === 'Other' ? `Other: ${venueTypeOther.trim()}` : venueType,
-        venue: venue || null,
-        guest_count: guestCount ? parseInt(guestCount) : null,
-        package_name: pkgName,
-        start_time: startTime || null,
-        internal_notes: internalNotes || null,
-        sms_opt_in: smsOptIn,
-      },
-    });
+    const formData = {
+      event_date: eventDate,
+      event_type: eventType === 'Other' ? `Other: ${eventTypeOther.trim()}` : eventType,
+      event_type_other: eventType === 'Other' ? eventTypeOther.trim() : null,
+      venue_type: venueType === 'Other' ? `Other: ${venueTypeOther.trim()}` : venueType,
+      venue: venue || null,
+      guest_count: guestCount ? parseInt(guestCount) : null,
+      package_name: pkgName,
+      start_time: startTime || null,
+      internal_notes: internalNotes || null,
+      sms_opt_in: smsOptIn,
+    };
+
+    let { error: updateError } = await supabase.rpc('submit_inquiry_form', { p_token: token, p_data: formData });
+    if (isMissingFunction(updateError)) {
+      ({ error: updateError } = await supabase
+        .from('bookings')
+        .update({
+          ...formData,
+          status: 'inquiry_submitted',
+          sms_opt_in_at: smsOptIn ? new Date().toISOString() : null,
+        })
+        .eq('id', booking.id));
+    }
 
     if (updateError) {
       setError('Failed to submit. Please try again.');

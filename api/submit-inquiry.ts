@@ -1,5 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { sendBookingEmail } from './_email.js';
+import { notifyStaff } from './_push.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -87,23 +89,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: 'Failed to create booking: ' + (bookingError?.message ?? 'unknown') });
   }
 
-  const appUrl = process.env.VITE_APP_URL || '';
-
   // 4. Fire notification email + push (best-effort)
   await Promise.allSettled([
-    fetch(`${appUrl}/api/send-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'inquiry_notify', booking_id: booking.id }),
-    }),
-    fetch(`${appUrl}/api/send-push`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: '📥 New Booking Inquiry',
-        body: `${name} submitted an inquiry${event_type ? ` for a ${event_type}` : ''}`,
-        url: `/dashboard/booking/${booking.id}`,
-      }),
+    sendBookingEmail(supabase, 'inquiry_notify', booking.id),
+    notifyStaff(supabase, {
+      title: '📥 New Booking Inquiry',
+      body: `${name} submitted an inquiry${event_type ? ` for a ${event_type}` : ''}`,
+      url: `/dashboard/booking/${booking.id}`,
     }),
   ]);
 

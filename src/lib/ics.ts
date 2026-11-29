@@ -1,8 +1,45 @@
 import type { Booking, Client } from '../types';
-import { format, addHours, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 
-function formatICSDate(date: Date): string {
-  return format(date, "yyyyMMdd'T'HHmmss'Z'");
+/** All DJ KJ events happen in Austin; event_date + start_time are Austin wall-clock time. */
+export const EVENT_TIME_ZONE = 'America/Chicago';
+
+/** Formats an instant as an iCalendar UTC timestamp, e.g. 20270712T230000Z. */
+export function formatICSDate(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+/** Offset (ms) between the time zone's wall clock and UTC at the given instant. */
+function zoneOffsetMs(utcMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(new Date(utcMs));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const wallAsUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return wallAsUtc - utcMs;
+}
+
+/** Converts a wall-clock date/time in `timeZone` to the real instant (handles CST/CDT). */
+export function zonedTimeToUtc(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string = EVENT_TIME_ZONE
+): Date {
+  const guess = Date.UTC(year, month - 1, day, hour, minute, 0);
+  let utc = guess - zoneOffsetMs(guess, timeZone);
+  const corrected = guess - zoneOffsetMs(utc, timeZone);
+  if (corrected !== utc) utc = corrected;
+  return new Date(utc);
 }
 
 function escapeICS(str: string): string {
@@ -24,9 +61,9 @@ export function generateICS(booking: Booking, client: Client): string {
   const [year, month, day] = eventDateStr.split('-').map(Number);
   const [hour, minute] = startTimeStr.split(':').map(Number);
 
-  const startDate = new Date(year, month - 1, day, hour, minute, 0);
+  const startDate = zonedTimeToUtc(year, month, day, hour, minute);
   const hours = booking.hours ?? 2;
-  const endDate = addHours(startDate, hours);
+  const endDate = new Date(startDate.getTime() + hours * 60 * 60 * 1000);
 
   // Format UTC
   const dtStart = formatICSDate(startDate);
@@ -39,12 +76,12 @@ export function generateICS(booking: Booking, client: Client): string {
     : 'TBD';
 
   const description = [
-    `Client: ${clientName}`,
-    `Email: ${client.email}`,
-    `Phone: ${client.phone}`,
-    `Event Type: ${eventType}`,
+    `Client: ${escapeICS(clientName)}`,
+    `Email: ${escapeICS(client.email)}`,
+    `Phone: ${escapeICS(client.phone)}`,
+    `Event Type: ${escapeICS(eventType)}`,
     `Total Price: ${totalDollars}`,
-    `Deposit: ${depositDollars}`,
+    `Deposit: ${escapeICS(depositDollars)}`,
     `Guests: ${booking.guest_count ?? 'TBD'}`,
   ].join('\\n');
 
@@ -89,5 +126,3 @@ export function downloadICS(booking: Booking, client: Client): void {
   URL.revokeObjectURL(url);
 }
 
-// Silence unused import warning — parseISO is used in context where string parsing may be needed
-void parseISO;

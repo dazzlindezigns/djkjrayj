@@ -58,9 +58,13 @@ export default function Dashboard() {
           'BNiZUK3vExOfwHM68sses_j9_yAk5VqMzoXOwQin8lrtEDRDnSXE-F4Pud7RU6Bw-XRqo-7Kus6jDbGNaSEOos4'
         ) as BufferSource,
       });
+      const { data: { session } } = await supabase.auth.getSession();
       await fetch('/api/push-subscribe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
         body: JSON.stringify(sub.toJSON()),
       });
     } catch (_err) {

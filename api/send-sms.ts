@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { isSignedIn } from './_auth.js';
+import { isStaff } from './_auth.js';
 import { findClientByPhone, isUsNumber, toE164 } from './_phone.js';
 
 const supabase = createClient(
@@ -11,7 +11,7 @@ const supabase = createClient(
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!(await isSignedIn(supabase, req))) return res.status(401).json({ error: 'Unauthorized' });
+  if (!(await isStaff(supabase, req))) return res.status(401).json({ error: 'Unauthorized' });
 
   const { bookingId, to: rawTo, body } = (req.body ?? {}) as { bookingId?: string; to?: string; body?: string };
   if (!rawTo || !body?.trim()) return res.status(400).json({ error: 'to and body are required' });

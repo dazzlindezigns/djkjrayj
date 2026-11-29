@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { timingSafeEqual } from 'node:crypto';
 import { findClientByPhone, toE164 } from './_phone.js';
+import { notifyStaff } from './_push.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -11,8 +13,21 @@ const supabase = createClient(
 const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT']);
 const START_WORDS = new Set(['START', 'UNSTOP']);
 
+// When TELNYX_WEBHOOK_TOKEN is set in Vercel, the webhook URL configured in Telnyx must be
+// https://<site>/api/telnyx-webhook?token=<that value>. Requests without it are rejected.
+const WEBHOOK_TOKEN = process.env.TELNYX_WEBHOOK_TOKEN ?? '';
+
+function tokenOk(token: unknown): boolean {
+  if (!WEBHOOK_TOKEN) return true; // not configured yet — see note above
+  if (typeof token !== 'string' || !token) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(WEBHOOK_TOKEN);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).end();
+  if (!tokenOk(req.query.token)) return res.status(403).end();
 
   const { data } = req.body ?? {};
   if (!data) return res.status(400).end();
@@ -50,15 +65,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       status: 'received',
     });
 
-    const host = (req.headers['x-forwarded-host'] as string) ?? req.headers.host;
-    await fetch(`https://${host}/api/send-push`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: match ? `💬 ${match.client.name}` : '💬 New text · New contact',
-        body: body.substring(0, 120),
-        url: `/dashboard/inbox/${encodeURIComponent(fromNumber)}`,
-      }),
+    await notifyStaff(supabase, {
+      title: match ? `💬 ${match.client.name}` : '💬 New text · New contact',
+      body: body.substring(0, 120),
+      url: `/dashboard/inbox/${encodeURIComponent(fromNumber)}`,
     }).catch(() => {});
   }
 

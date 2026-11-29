@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { supabase } from '../supabase';
+import { isMissingFunction } from '../lib/rollout';
 import type { Booking } from '../types';
 
 function StarRating({
@@ -73,7 +74,11 @@ export default function Survey() {
 
     async function load() {
       // Load booking
-      const { data: bData, error: bErr } = await supabase.rpc('get_survey_booking', { p_id: bookingId });
+      let { data: bData, error: bErr } = await supabase.rpc('get_survey_booking', { p_id: bookingId });
+      const legacy = isMissingFunction(bErr);
+      if (legacy) {
+        ({ data: bData, error: bErr } = await supabase.from('bookings').select('*, clients(*)').eq('id', bookingId).single());
+      }
 
       if (bErr || !bData) {
         setLoadError('Booking not found. Please check your survey link.');
@@ -84,7 +89,12 @@ export default function Survey() {
       setBooking(bData as Booking);
 
       // Check if survey already submitted
-      if ((bData as { already_submitted?: boolean }).already_submitted) {
+      let alreadySubmitted = !!(bData as { already_submitted?: boolean }).already_submitted;
+      if (legacy) {
+        const { data: sData } = await supabase.from('surveys').select('id').eq('booking_id', bookingId).maybeSingle();
+        alreadySubmitted = !!sData;
+      }
+      if (alreadySubmitted) {
         setView('already_submitted');
         return;
       }
@@ -102,13 +112,22 @@ export default function Survey() {
     setSubmitting(true);
     setSubmitError('');
 
-    const { error } = await supabase.rpc('submit_survey', {
+    let { error } = await supabase.rpc('submit_survey', {
       p_id: bookingId,
       p_app_rating: appRating || null,
       p_app_comments: appComments.trim() || null,
       p_dj_rating: djRating || null,
       p_dj_comments: djComments.trim() || null,
     });
+    if (isMissingFunction(error)) {
+      ({ error } = await supabase.from('surveys').insert({
+        booking_id: bookingId,
+        app_rating: appRating || null,
+        app_comments: appComments.trim() || null,
+        dj_rating: djRating || null,
+        dj_comments: djComments.trim() || null,
+      }));
+    }
 
     if (error) {
       if (error.code === '23505') {

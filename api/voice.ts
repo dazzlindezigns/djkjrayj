@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { timingSafeEqual } from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { isSignedIn } from './_auth.js';
+import { isStaff } from './_auth.js';
+import { notifyStaff } from './_push.js';
 import { findClientByPhone, isUsNumber, last10, toE164 } from './_phone.js';
 
 const supabase = createClient(
@@ -84,12 +85,8 @@ function prettyNumber(n: string) {
   return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : n;
 }
 
-async function push(req: VercelRequest, title: string, body: string, url: string) {
-  await fetch(`${baseUrl(req)}/api/send-push`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, body, url }),
-  }).catch(() => {});
+async function push(_req: VercelRequest, title: string, body: string, url: string) {
+  await notifyStaff(supabase, { title, body, url }).catch(() => {});
 }
 
 async function getCall(id: string | undefined, callSid: string | undefined): Promise<CallRow | null> {
@@ -111,7 +108,7 @@ async function setCall(id: string, fields: Record<string, unknown>) {
 // ── Outbound: dashboard asks Telnyx to ring the owner's cell ──
 async function start(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).end();
-  if (!(await isSignedIn(supabase, req))) return res.status(401).json({ error: 'Unauthorized' });
+  if (!(await isStaff(supabase, req))) return res.status(401).json({ error: 'Unauthorized' });
 
   const { number, clientId, bookingId, name } = (req.body ?? {}) as Params & { number?: string };
   const to = toE164(number ?? '');

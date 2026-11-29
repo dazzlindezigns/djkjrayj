@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { supabase } from '../supabase';
+import { isMissingFunction } from '../lib/rollout';
 import type { Booking, Client } from '../types';
 import { generateContract } from '../lib/email';
 
@@ -65,7 +66,10 @@ export default function Sign() {
         return;
       }
 
-      const { data, error: err } = await supabase.rpc('get_signing_booking', { p_id: id });
+      let { data, error: err } = await supabase.rpc('get_signing_booking', { p_id: id });
+      if (isMissingFunction(err)) {
+        ({ data, error: err } = await supabase.from('bookings').select('*, clients(*)').eq('id', id).single());
+      }
 
       if (err || !data) {
         setError('This signing link is invalid or has expired.');
@@ -100,10 +104,16 @@ export default function Sign() {
     setSigning(true);
     setError('');
 
-    const { error: updateError } = await supabase.rpc('sign_booking', {
+    let { error: updateError } = await supabase.rpc('sign_booking', {
       p_id: booking.id,
       p_signature: signatureName.trim(),
     });
+    if (isMissingFunction(updateError)) {
+      ({ error: updateError } = await supabase
+        .from('bookings')
+        .update({ status: 'signed', client_signature: signatureName.trim(), signed_at: new Date().toISOString() })
+        .eq('id', booking.id));
+    }
 
     if (updateError) {
       setError('Failed to save signature. Please try again.');

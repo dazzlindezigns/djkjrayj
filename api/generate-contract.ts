@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument, StandardFonts, rgb, PageSizes } from 'pdf-lib';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { isStaff } from './_auth.js';
+import { sendBookingEmail } from './_email.js';
+import { notifyStaff } from './_push.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -11,7 +14,8 @@ const supabase = createClient(
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { booking_id } = req.body;
+  const { booking_id } = (req.body ?? {}) as { booking_id?: string };
+  if (!booking_id) return res.status(400).json({ error: 'booking_id is required' });
 
   const { data: booking, error } = await supabase
     .from('bookings')
@@ -20,6 +24,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .single();
 
   if (error || !booking) return res.status(404).json({ error: 'Booking not found' });
+
+  // Staff may (re)generate anytime. The public signing page may generate it once,
+  // right after the client signs (status 'signed', no contract stored yet).
+  if (!(await isStaff(supabase, req))) {
+    if (booking.status !== 'signed' || booking.contract_pdf_path) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+  }
 
   const client = booking.clients as { name: string; email: string; phone: string };
 
@@ -200,24 +212,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .update({ contract_pdf_path: storagePath })
     .eq('id', booking_id);
 
-  const appUrl = process.env.VITE_APP_URL ?? '';
   const clientName = client.name;
 
   // Send contract email + push notification (best-effort)
   await Promise.allSettled([
-    fetch(`${appUrl}/api/send-email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'contract', booking_id, attachment_base64: pdfBase64 }),
-    }),
-    fetch(`${appUrl}/api/send-push`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: '✍️ Agreement Signed',
-        body: `${clientName} just signed their booking agreement`,
-        url: `/dashboard/booking/${booking_id}`,
-      }),
+    sendBookingEmail(supabase, 'contract', booking_id, pdfBase64),
+    notifyStaff(supabase, {
+      title: '✍️ Agreement Signed',
+      body: `${clientName} just signed their booking agreement`,
+      url: `/dashboard/booking/${booking_id}`,
     }),
   ]);
 
