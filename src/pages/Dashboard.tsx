@@ -188,6 +188,16 @@ export default function Dashboard() {
         {/* Quick links */}
         <div className="flex gap-2 mb-4">
           <button
+            onClick={() => navigate('/dashboard/inbox')}
+            className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold"
+            style={{ background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', color: '#60a5fa' }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            Inbox · Calls &amp; Texts
+          </button>
+          <button
             onClick={() => navigate('/dashboard/packages')}
             className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold"
             style={{ background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)', color: '#a78bfa' }}

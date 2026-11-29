@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { timingSafeEqual } from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { isSignedIn } from './_auth.js';
+import { findClientByPhone, isUsNumber, last10, toE164 } from './_phone.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -23,15 +24,6 @@ interface CallRow {
   status: string;
   client_number: string;
   caller_name: string | null;
-}
-
-function last10(n: string) {
-  return n.replace(/\D/g, '').slice(-10);
-}
-
-function toE164(n: string) {
-  const d = n.replace(/\D/g, '');
-  return d.length === 10 ? `+1${d}` : `+${d}`;
 }
 
 function xml(s: string) {
@@ -79,25 +71,6 @@ async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | undefined>
   return Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
 }
 
-async function findClient(number: string) {
-  const target = last10(number);
-  const { data: clients } = await supabase.from('clients').select('id, name, phone');
-  const client = (clients ?? []).find((c: { phone: string | null }) => c.phone && last10(c.phone) === target) as
-    | { id: string; name: string }
-    | undefined;
-  if (!client) return null;
-
-  const { data: bookings } = await supabase
-    .from('bookings')
-    .select('id, status, event_type, event_date')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false })
-    .limit(5);
-  const list = (bookings ?? []) as { id: string; status: string; event_type: string | null; event_date: string | null }[];
-  const booking = list.find((b) => !['cancelled', 'completed'].includes(b.status)) ?? list[0] ?? null;
-  return { client, booking };
-}
-
 function eventLabel(b: { event_type: string | null; event_date: string | null } | null) {
   if (!b) return '';
   const date = b.event_date
@@ -142,7 +115,7 @@ async function start(req: VercelRequest, res: VercelResponse) {
 
   const { number, clientId, bookingId, name } = (req.body ?? {}) as Params & { number?: string };
   const to = toE164(number ?? '');
-  if (!/^\+1[2-9]\d{9}$/.test(to)) return res.status(400).json({ error: 'Enter a valid US phone number' });
+  if (!isUsNumber(to)) return res.status(400).json({ error: 'Enter a valid US phone number' });
 
   const appId = process.env.TELNYX_TEXML_APP_ID;
   if (!appId || !OWNER_CELL || !BUSINESS_NUMBER || !VOICE_TOKEN) {
@@ -225,7 +198,7 @@ async function inbound(req: VercelRequest, res: VercelResponse, p: Params) {
   const callerIdName = p.CallerId && last10(p.CallerId) !== last10(from) ? p.CallerId : null;
 
   const logAndNotify = async () => {
-    const match = await findClient(from);
+    const match = await findClientByPhone(supabase, from);
     const { data: row } = await supabase
       .from('calls')
       .insert({

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { supabase } from '../supabase';
@@ -7,7 +7,8 @@ import StatusBadge from '../components/StatusBadge';
 import StepTimeline from '../components/StepTimeline';
 import { sendEmail } from '../lib/email';
 import { downloadICS } from '../lib/ics';
-import MessageThread from '../components/MessageThread';
+import MessageThread, { type MessageThreadHandle } from '../components/MessageThread';
+import { startCall } from '../lib/calls';
 import CallInterface from '../components/CallInterface';
 
 const CUSTOM_PKG = { name: 'Custom', price: 0 };
@@ -118,6 +119,8 @@ export default function BookingDetail() {
   const [contractSmsSent, setContractSmsSent] = useState(false);
   const [balanceReminderSent, setBalanceReminderSent] = useState(false);
   const [surveySent, setSurveySent] = useState(false);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<MessageThreadHandle>(null);
 
   const [packages, setPackages] = useState<{ name: string; price: number }[]>([CUSTOM_PKG]);
 
@@ -415,6 +418,27 @@ export default function BookingDetail() {
     setTimeout(() => setCopiedLink(false), 2000);
   }
 
+  async function handleInAppCall() {
+    if (!booking?.clients?.phone) return;
+    setError('');
+    try {
+      await startCall({
+        number: booking.clients.phone,
+        name: booking.clients.name,
+        clientId: booking.clients.id,
+        bookingId: booking.id,
+      });
+      showSuccess('Calling your phone — answer it and press 1 to connect.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start the call');
+    }
+  }
+
+  function openMessages() {
+    messagesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => threadRef.current?.focus(), 450);
+  }
+
   async function handleSendContractSMS() {
     if (!booking || !client?.phone) return;
     setSaving(true);
@@ -538,34 +562,34 @@ export default function BookingDetail() {
                 <Field label="Email" value={client?.email} />
                 <Field label="Phone" value={client?.phone} />
                 <div className="col-span-2">
-                  <Field label="Text Messages" value={booking.sms_opt_in ? 'Opted in' : 'Not opted in — business texts disabled'} />
+                  <Field label="Text Messages" value={booking.sms_opt_in ? 'Opted in' : 'Not opted in'} />
                 </div>
                 {client?.notes &&<div className="col-span-2"><Field label="Notes" value={client.notes} /></div>}
                 {(client?.phone || client?.email) && (
                   <div className="col-span-2 flex gap-2 pt-1">
                     {client?.phone && (
-                      <a
-                        href={`tel:${client.phone.replace(/\D/g, '')}`}
+                      <button
+                        onClick={handleInAppCall}
                         className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold flex-1 justify-center"
-                        style={{ background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.25)', color: '#60a5fa', textDecoration: 'none' }}
+                        style={{ background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.25)', color: '#60a5fa' }}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.29h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.96a16 16 0 0 0 6.29 6.29l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
                         </svg>
                         Call
-                      </a>
+                      </button>
                     )}
                     {client?.phone && (
-                      <a
-                        href={`sms:${client.phone.replace(/\D/g, '')}`}
+                      <button
+                        onClick={openMessages}
                         className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold flex-1 justify-center"
-                        style={{ background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)', color: '#a78bfa', textDecoration: 'none' }}
+                        style={{ background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)', color: '#a78bfa' }}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                         </svg>
                         Text
-                      </a>
+                      </button>
                     )}
                     {client?.email && (
                       <a
@@ -975,17 +999,19 @@ export default function BookingDetail() {
           )}
 
           {/* ── Calls ── */}
-          {!canConfirm && (
+          {client?.phone && (
             <Section title="Call">
-              <CallInterface clientPhone={client?.phone} clientName={client?.name} clientId={client?.id} bookingId={booking.id} />
+              <CallInterface clientPhone={client.phone} clientName={client.name} clientId={client.id} bookingId={booking.id} />
             </Section>
           )}
 
           {/* ── Messages ── */}
-          {!canConfirm && (
+          {client?.phone && (
+            <div ref={messagesRef} style={{ scrollMarginTop: 16 }}>
             <Section title="Messages">
-              <MessageThread bookingId={booking.id} clientPhone={client?.phone} />
+              <MessageThread ref={threadRef} phone={client.phone} bookingId={booking.id} optedIn={!!booking.sms_opt_in} />
             </Section>
+            </div>
           )}
 
           {/* ── Internal Notes ── */}

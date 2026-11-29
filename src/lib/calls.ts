@@ -1,14 +1,7 @@
 import { supabase } from '../supabase';
 import type { CallRecord, CallStatus } from '../types';
 
-export function last10(n: string) {
-  return n.replace(/\D/g, '').slice(-10);
-}
-
-export function formatPhone(n: string) {
-  const d = last10(n);
-  return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : n;
-}
+export { last10, formatPhone } from './phone';
 
 export function formatDuration(seconds: number | null) {
   if (!seconds) return '';

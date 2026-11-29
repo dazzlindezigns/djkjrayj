@@ -11,14 +11,21 @@ interface ClientLite {
   phone: string | null;
 }
 
-export default function RecentCalls({ onAddClient }: { onAddClient: (phone: string) => void }) {
+interface RecentCallsProps {
+  onAddClient: (phone: string) => void;
+  limit?: number;
+  days?: number;
+  bare?: boolean;
+}
+
+export default function RecentCalls({ onAddClient, limit = 6, days = 14, bare = false }: RecentCallsProps) {
   const navigate = useNavigate();
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [clients, setClients] = useState<ClientLite[]>([]);
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
-    const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
     const [{ data: callData }, { data: clientData }] = await Promise.all([
       supabase
         .from('calls')
@@ -26,12 +33,12 @@ export default function RecentCalls({ onAddClient }: { onAddClient: (phone: stri
         .eq('dismissed', false)
         .gte('created_at', since)
         .order('created_at', { ascending: false })
-        .limit(6),
+        .limit(limit),
       supabase.from('clients').select('id, name, phone'),
     ]);
     setCalls((callData as CallRecord[]) ?? []);
     setClients((clientData as ClientLite[]) ?? []);
-  }, []);
+  }, [days, limit]);
 
   useEffect(() => {
     load();
@@ -66,16 +73,25 @@ export default function RecentCalls({ onAddClient }: { onAddClient: (phone: stri
     }
   }
 
-  if (calls.length === 0) return null;
+  if (calls.length === 0) {
+    return bare ? (
+      <p className="text-center py-10 text-sm" style={{ color: 'rgba(255,255,255,0.35)' }}>No calls yet.</p>
+    ) : null;
+  }
 
   return (
-    <div className="rounded-2xl p-4 mb-5" style={{ background: '#12121a', border: '1px solid rgba(255,255,255,0.08)' }}>
-      <h2
-        className="font-bold uppercase tracking-widest mb-3"
-        style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'Orbitron, sans-serif', fontSize: '10px' }}
-      >
-        Recent Calls
-      </h2>
+    <div
+      className={bare ? '' : 'rounded-2xl p-4 mb-5'}
+      style={bare ? undefined : { background: '#12121a', border: '1px solid rgba(255,255,255,0.08)' }}
+    >
+      {!bare && (
+        <h2
+          className="font-bold uppercase tracking-widest mb-3"
+          style={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'Orbitron, sans-serif', fontSize: '10px' }}
+        >
+          Recent Calls
+        </h2>
+      )}
 
       {notice && (
         <p className="text-xs font-semibold mb-3" style={{ color: '#a78bfa' }}>{notice}</p>
@@ -96,8 +112,7 @@ export default function RecentCalls({ onAddClient }: { onAddClient: (phone: stri
             >
               <button
                 className="flex-1 min-w-0 text-left"
-                onClick={() => call.booking_id && navigate(`/dashboard/booking/${call.booking_id}`)}
-                style={{ cursor: call.booking_id ? 'pointer' : 'default' }}
+                onClick={() => navigate(`/dashboard/inbox/${encodeURIComponent(call.client_number)}`)}
               >
                 <p className="font-semibold text-sm truncate" style={{ color: '#fff' }}>
                   {title}

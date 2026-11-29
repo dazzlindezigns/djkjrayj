@@ -3,12 +3,13 @@ import { formatDistanceToNow } from 'date-fns';
 import { supabase } from '../supabase';
 import type { CallRecord } from '../types';
 import { FINAL_STATUSES, getCall, startCall, statusLabel } from '../lib/calls';
+import { toE164 } from '../lib/phone';
 
 interface CallInterfaceProps {
   clientPhone: string | null | undefined;
   clientName: string | null | undefined;
   clientId?: string | null;
-  bookingId: string;
+  bookingId?: string | null;
 }
 
 const PROGRESS_TEXT: Record<string, string> = {
@@ -24,14 +25,15 @@ export default function CallInterface({ clientPhone, clientName, clientId, booki
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const loadHistory = useCallback(async () => {
+    if (!clientPhone) return;
     const { data } = await supabase
       .from('calls')
       .select('*')
-      .eq('booking_id', bookingId)
+      .eq('client_number', toE164(clientPhone))
       .order('created_at', { ascending: false })
       .limit(5);
     setHistory((data as CallRecord[]) ?? []);
-  }, [bookingId]);
+  }, [clientPhone]);
 
   useEffect(() => { loadHistory(); }, [loadHistory]);
 

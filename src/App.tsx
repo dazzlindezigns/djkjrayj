@@ -11,6 +11,8 @@ import Survey from './pages/Survey';
 import PackageAdmin from './pages/PackageAdmin';
 import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
+import Inbox from './pages/Inbox';
+import Conversation from './pages/Conversation';
 import type { Session } from '@supabase/supabase-js';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -58,6 +60,8 @@ export default function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/booking/:id" element={<BookingDetail />} />
         <Route path="/dashboard/packages" element={<PackageAdmin />} />
+        <Route path="/dashboard/inbox" element={<Inbox />} />
+        <Route path="/dashboard/inbox/:phone" element={<Conversation />} />
       </Route>
       <Route path="/book/:token" element={<ClientForm />} />
       <Route path="/sign/:id" element={<Sign />} />

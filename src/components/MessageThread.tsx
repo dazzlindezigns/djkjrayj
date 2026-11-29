@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { supabase } from '../supabase';
-import { format, parseISO } from 'date-fns';
+import { format, isToday, parseISO } from 'date-fns';
+import { formatPhone, toE164 } from '../lib/phone';
 
 interface Message {
   id: string;
@@ -13,52 +14,65 @@ interface Message {
 }
 
 interface MessageThreadProps {
-  bookingId: string;
-  clientPhone: string | null | undefined;
+  phone: string | null | undefined;
+  bookingId?: string | null;
+  optedIn?: boolean;
+  tall?: boolean;
 }
 
-export default function MessageThread({ bookingId, clientPhone }: MessageThreadProps) {
+export interface MessageThreadHandle {
+  focus: () => void;
+}
+
+const MessageThread = forwardRef<MessageThreadHandle, MessageThreadProps>(function MessageThread(
+  { phone, bookingId, optedIn, tall },
+  ref
+) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const number = phone ? toE164(phone) : '';
 
-  async function loadMessages() {
+  useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }));
+
+  const loadMessages = useCallback(async () => {
+    if (!number) return;
     const { data } = await supabase
       .from('messages')
       .select('*')
-      .eq('booking_id', bookingId)
+      .or(`from_number.eq.${number},to_number.eq.${number}`)
       .order('created_at', { ascending: true });
     setMessages((data as Message[]) ?? []);
     setLoading(false);
-  }
+  }, [number]);
 
   useEffect(() => {
+    if (!number) return;
     loadMessages();
 
-    // Real-time subscription for inbound messages
     const channel = supabase
-      .channel(`messages:${bookingId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'djkj', table: 'messages', filter: `booking_id=eq.${bookingId}` },
-        (payload) => {
-          setMessages((prev) => [...prev, payload.new as Message]);
-        }
-      )
+      .channel(`messages:${number}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'djkj', table: 'messages' }, (payload) => {
+        const msg = payload.new as Message;
+        if (msg.from_number !== number && msg.to_number !== number) return;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      })
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [bookingId]);
+  }, [number, loadMessages]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   async function handleSend() {
-    if (!draft.trim() || !clientPhone) return;
+    if (!draft.trim() || !number) return;
     setSending(true);
     setError('');
 
@@ -69,11 +83,11 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session?.access_token ?? ''}`,
       },
-      body: JSON.stringify({ bookingId, to: clientPhone, body: draft.trim() }),
+      body: JSON.stringify({ bookingId: bookingId ?? undefined, to: number, body: draft.trim() }),
     });
 
     if (!res.ok) {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       setError(err.error ?? 'Failed to send');
     } else {
       setDraft('');
@@ -89,7 +103,7 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
     }
   }
 
-  if (!clientPhone) {
+  if (!number) {
     return (
       <div className="text-center py-6" style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.85rem' }}>
         No phone number on file — add one to enable messaging.
@@ -97,12 +111,14 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
     );
   }
 
+  const hasInbound = messages.some((m) => m.direction === 'inbound');
+
   return (
     <div className="flex flex-col" style={{ minHeight: '200px' }}>
-      {/* Message list */}
       <div
+        ref={listRef}
         className="flex flex-col gap-2 overflow-y-auto mb-3 pr-1"
-        style={{ maxHeight: '320px', minHeight: loading ? '80px' : undefined }}
+        style={{ maxHeight: tall ? 'calc(100vh - 300px)' : '320px', minHeight: tall ? '280px' : loading ? '80px' : undefined }}
       >
         {loading ? (
           <div className="flex justify-center py-6">
@@ -113,47 +129,50 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
             No messages yet. Start the conversation.
           </p>
         ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className="flex"
-              style={{ justifyContent: msg.direction === 'outbound' ? 'flex-end' : 'flex-start' }}
-            >
+          messages.map((msg) => {
+            const sentAt = parseISO(msg.created_at);
+            return (
               <div
-                className="rounded-2xl px-3 py-2 text-sm"
-                style={{
-                  maxWidth: '80%',
-                  background: msg.direction === 'outbound'
-                    ? 'linear-gradient(135deg, #3b82f6, #8b5cf6)'
-                    : '#1a1a26',
-                  color: msg.direction === 'outbound' ? '#fff' : 'rgba(255,255,255,0.85)',
-                  border: msg.direction === 'inbound' ? '1px solid rgba(255,255,255,0.08)' : 'none',
-                  borderRadius: msg.direction === 'outbound' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                }}
+                key={msg.id}
+                className="flex"
+                style={{ justifyContent: msg.direction === 'outbound' ? 'flex-end' : 'flex-start' }}
               >
-                <p style={{ lineHeight: 1.4 }}>{msg.body}</p>
-                <p className="mt-1 text-xs" style={{ color: msg.direction === 'outbound' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.3)' }}>
-                  {format(parseISO(msg.created_at), 'h:mm a')}
-                </p>
+                <div
+                  className="px-3 py-2 text-sm"
+                  style={{
+                    maxWidth: '80%',
+                    background: msg.direction === 'outbound' ? 'linear-gradient(135deg, #3b82f6, #8b5cf6)' : '#1a1a26',
+                    color: msg.direction === 'outbound' ? '#fff' : 'rgba(255,255,255,0.85)',
+                    border: msg.direction === 'inbound' ? '1px solid rgba(255,255,255,0.08)' : 'none',
+                    borderRadius: msg.direction === 'outbound' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                  }}
+                >
+                  <p style={{ lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>{msg.body}</p>
+                  <p className="mt-1 text-xs" style={{ color: msg.direction === 'outbound' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.3)' }}>
+                    {format(sentAt, isToday(sentAt) ? 'h:mm a' : 'MMM d · h:mm a')}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
-        <div ref={bottomRef} />
       </div>
 
-      {/* Error */}
-      {error && (
-        <p className="text-xs mb-2 font-semibold" style={{ color: '#ef4444' }}>{error}</p>
+      {optedIn === false && !hasInbound && (
+        <p className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>
+          This client hasn't opted in to texts yet. You can reply once they text the business number, or they can opt in on the booking form.
+        </p>
       )}
 
-      {/* Compose */}
+      {error && <p className="text-xs mb-2 font-semibold" style={{ color: '#ef4444' }}>{error}</p>}
+
       <div className="flex gap-2 items-end">
         <textarea
+          ref={inputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={`Text ${clientPhone}…`}
+          placeholder={`Text ${formatPhone(number)}…`}
           rows={2}
           style={{
             flex: 1,
@@ -170,6 +189,7 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
         <button
           onClick={handleSend}
           disabled={sending || !draft.trim()}
+          aria-label="Send"
           className="flex items-center justify-center rounded-xl flex-shrink-0"
           style={{
             width: '44px',
@@ -188,8 +208,10 @@ export default function MessageThread({ bookingId, clientPhone }: MessageThreadP
         </button>
       </div>
       <p className="text-xs mt-1.5" style={{ color: 'rgba(255,255,255,0.2)' }}>
-        Enter to send · Shift+Enter for new line
+        Sent from the business number · Enter to send · Shift+Enter for new line
       </p>
     </div>
   );
-}
+});
+
+export default MessageThread;
