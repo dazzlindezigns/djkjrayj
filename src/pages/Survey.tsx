@@ -73,11 +73,7 @@ export default function Survey() {
 
     async function load() {
       // Load booking
-      const { data: bData, error: bErr } = await supabase
-        .from('bookings')
-        .select('*, clients(*)')
-        .eq('id', bookingId)
-        .single();
+      const { data: bData, error: bErr } = await supabase.rpc('get_survey_booking', { p_id: bookingId });
 
       if (bErr || !bData) {
         setLoadError('Booking not found. Please check your survey link.');
@@ -88,13 +84,7 @@ export default function Survey() {
       setBooking(bData as Booking);
 
       // Check if survey already submitted
-      const { data: sData } = await supabase
-        .from('surveys')
-        .select('id')
-        .eq('booking_id', bookingId)
-        .maybeSingle();
-
-      if (sData) {
+      if ((bData as { already_submitted?: boolean }).already_submitted) {
         setView('already_submitted');
         return;
       }
@@ -112,12 +102,12 @@ export default function Survey() {
     setSubmitting(true);
     setSubmitError('');
 
-    const { error } = await supabase.from('surveys').insert({
-      booking_id: bookingId,
-      app_rating: appRating || null,
-      app_comments: appComments.trim() || null,
-      dj_rating: djRating || null,
-      dj_comments: djComments.trim() || null,
+    const { error } = await supabase.rpc('submit_survey', {
+      p_id: bookingId,
+      p_app_rating: appRating || null,
+      p_app_comments: appComments.trim() || null,
+      p_dj_rating: djRating || null,
+      p_dj_comments: djComments.trim() || null,
     });
 
     if (error) {

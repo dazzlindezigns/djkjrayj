@@ -65,11 +65,7 @@ export default function Sign() {
         return;
       }
 
-      const { data, error: err } = await supabase
-        .from('bookings')
-        .select('*, clients(*)')
-        .eq('id', id)
-        .single();
+      const { data, error: err } = await supabase.rpc('get_signing_booking', { p_id: id });
 
       if (err || !data) {
         setError('This signing link is invalid or has expired.');
@@ -104,16 +100,10 @@ export default function Sign() {
     setSigning(true);
     setError('');
 
-    const now = new Date().toISOString();
-
-    const { error: updateError } = await supabase
-      .from('bookings')
-      .update({
-        status: 'signed',
-        client_signature: signatureName.trim(),
-        signed_at: now,
-      })
-      .eq('id', booking.id);
+    const { error: updateError } = await supabase.rpc('sign_booking', {
+      p_id: booking.id,
+      p_signature: signatureName.trim(),
+    });
 
     if (updateError) {
       setError('Failed to save signature. Please try again.');

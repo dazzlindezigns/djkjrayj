@@ -65,11 +65,7 @@ export default function ClientForm() {
         return;
       }
 
-      const { data, error: err } = await supabase
-        .from('bookings')
-        .select('*, clients(*)')
-        .eq('inquiry_token', token)
-        .single();
+      const { data, error: err } = await supabase.rpc('get_inquiry_form', { p_token: token });
 
       if (err || !data) {
         setError('This link is invalid or has expired.');
@@ -121,10 +117,9 @@ export default function ClientForm() {
     // Extract package name without price info for storage
     const pkgName = packagePref ? packagePref.split(' ($')[0] : null;
 
-    const { error: updateError } = await supabase
-      .from('bookings')
-      .update({
-        status: 'inquiry_submitted',
+    const { error: updateError } = await supabase.rpc('submit_inquiry_form', {
+      p_token: token,
+      p_data: {
         event_date: eventDate,
         event_type: eventType === 'Other' ? `Other: ${eventTypeOther.trim()}` : eventType,
         event_type_other: eventType === 'Other' ? eventTypeOther.trim() : null,
@@ -135,9 +130,8 @@ export default function ClientForm() {
         start_time: startTime || null,
         internal_notes: internalNotes || null,
         sms_opt_in: smsOptIn,
-        sms_opt_in_at: smsOptIn ? new Date().toISOString() : null,
-      })
-      .eq('id', booking.id);
+      },
+    });
 
     if (updateError) {
       setError('Failed to submit. Please try again.');
