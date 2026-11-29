@@ -1,6 +1,12 @@
 import { useState, useRef, FormEvent, useEffect } from 'react';
 import { supabase } from '../supabase';
 import type { Package } from '../types';
+import { BUSINESS_PHONE, BUSINESS_PHONE_VANITY } from '../lib/phone';
+import SiteNav from '../components/site/SiteNav';
+import SiteHero from '../components/site/SiteHero';
+import SiteFooter from '../components/site/SiteFooter';
+import { AboutSection, CtaBand, EventsSection, FaqSection, HowItWorksSection, SectionHead } from '../components/site/SiteSections';
+import '../components/site/site.css';
 
 interface PackageInfo {
   name: string;
@@ -101,6 +107,25 @@ export default function BookingLanding() {
   }, []);
 
   useEffect(() => {
+    const els = document.querySelectorAll('.site .reveal');
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          io.unobserve(entry.target);
+        }
+      }),
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
     if (selectedPackage) {
       document.body.style.overflow = 'hidden';
     } else {
@@ -171,6 +196,7 @@ export default function BookingLanding() {
 
   return (
     <div
+      className="site"
       style={{
         background: '#0a0a0f',
         minHeight: '100vh',
@@ -181,227 +207,14 @@ export default function BookingLanding() {
         overflowX: 'hidden',
       }}
     >
-      {/* ── Hero ── */}
-      <section
-        style={{
-          position: 'relative',
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          padding: '3rem 1.5rem',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Radial glow background */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            top: '-10%',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: '700px',
-            height: '700px',
-            borderRadius: '50%',
-            background: 'radial-gradient(circle, rgba(139,92,246,0.18) 0%, rgba(59,130,246,0.1) 40%, transparent 70%)',
-            pointerEvents: 'none',
-            zIndex: 0,
-          }}
-        />
-
-        <div style={{ position: 'relative', zIndex: 1, maxWidth: '680px', margin: '0 auto' }}>
-          {/* Logo + flanking photos */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 'clamp(0.75rem, 3vw, 1.75rem)',
-              margin: '0 auto 2rem',
-              width: '100%',
-            }}
-          >
-            {/* Left photo */}
-            <div
-              style={{
-                width: 'clamp(90px, 22vw, 150px)',
-                height: 'clamp(90px, 22vw, 150px)',
-                borderRadius: 16,
-                overflow: 'hidden',
-                border: '2px solid rgba(59,130,246,0.35)',
-                boxShadow: '0 0 24px rgba(59,130,246,0.2)',
-                flexShrink: 0,
-              }}
-            >
-              <img
-                src="/photos/dj-kj-booth.jpg"
-                alt="DJ KJ at an event"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top', display: 'block' }}
-              />
-            </div>
-
-            {/* Center logo */}
-            <div
-              style={{
-                width: 'clamp(120px, 28vw, 180px)',
-                height: 'clamp(120px, 28vw, 180px)',
-                borderRadius: '50%',
-                padding: '6px',
-                background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-                boxShadow: '0 0 48px rgba(139,92,246,0.4), 0 0 80px rgba(59,130,246,0.2)',
-                flexShrink: 0,
-              }}
-            >
-              <img
-                src="/icons/icon-512.png"
-                alt="DJ KJ Logo"
-                style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', display: 'block' }}
-              />
-            </div>
-
-            {/* Right photo */}
-            <div
-              style={{
-                width: 'clamp(90px, 22vw, 150px)',
-                height: 'clamp(90px, 22vw, 150px)',
-                borderRadius: 16,
-                overflow: 'hidden',
-                border: '2px solid rgba(139,92,246,0.35)',
-                boxShadow: '0 0 24px rgba(139,92,246,0.2)',
-                flexShrink: 0,
-              }}
-            >
-              <img
-                src="/photos/dj-kj-mixing.jpg"
-                alt="DJ KJ mixing live"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top', display: 'block' }}
-              />
-            </div>
-          </div>
-
-          {/* Title */}
-          <h1
-            style={{
-              fontFamily: 'Orbitron, sans-serif',
-              fontWeight: 900,
-              fontSize: 'clamp(3rem, 10vw, 5.5rem)',
-              letterSpacing: '0.04em',
-              margin: '0 0 0.5rem',
-              background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-              lineHeight: 1.1,
-            }}
-          >
-            DJ KJ
-          </h1>
-
-          {/* Subtitle */}
-          <p
-            style={{
-              fontFamily: 'Orbitron, sans-serif',
-              fontWeight: 700,
-              fontSize: 'clamp(1rem, 3vw, 1.25rem)',
-              color: 'rgba(255,255,255,0.9)',
-              margin: '0 0 1rem',
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Pflugerville's Premier Teen DJ
-          </p>
-
-          {/* Tagline */}
-          <p
-            style={{
-              fontSize: 'clamp(1rem, 2.5vw, 1.2rem)',
-              color: 'rgba(255,255,255,0.6)',
-              margin: '0 0 2.5rem',
-              lineHeight: 1.6,
-            }}
-          >
-            Professional DJ services for birthdays, quinceañeras, school dances, and more
-          </p>
-
-          {/* CTA */}
-          <button
-            onClick={scrollToForm}
-            style={{
-              background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 12,
-              padding: '0.9rem 2.4rem',
-              fontSize: '1.15rem',
-              fontFamily: 'Rajdhani, sans-serif',
-              fontWeight: 700,
-              cursor: 'pointer',
-              letterSpacing: '0.04em',
-              boxShadow: '0 4px 24px rgba(139,92,246,0.35)',
-              transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-2px)';
-              (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 8px 32px rgba(139,92,246,0.5)';
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(0)';
-              (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 24px rgba(139,92,246,0.35)';
-            }}
-          >
-            Book Your Event →
-          </button>
-        </div>
-
-        {/* Scroll indicator */}
-        <div
-          aria-hidden
-          style={{
-            position: 'absolute',
-            bottom: '2rem',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            opacity: 0.4,
-            animation: 'bounce 2s infinite',
-          }}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 5v14M5 12l7 7 7-7" />
-          </svg>
-        </div>
-      </section>
+      <SiteNav onBook={scrollToForm} />
+      <SiteHero onBook={scrollToForm} />
+      <EventsSection />
+      <HowItWorksSection />
 
       {/* ── Packages ── */}
-      <section style={{ padding: '5rem 1.5rem', maxWidth: '1000px', margin: '0 auto' }}>
-        <h2
-          style={{
-            fontFamily: 'Orbitron, sans-serif',
-            fontWeight: 700,
-            fontSize: 'clamp(1.5rem, 4vw, 2.2rem)',
-            textAlign: 'center',
-            marginBottom: '0.75rem',
-            background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}
-        >
-          Packages
-        </h2>
-        <p
-          style={{
-            textAlign: 'center',
-            color: 'rgba(255,255,255,0.55)',
-            marginBottom: '3rem',
-            fontSize: '1.05rem',
-          }}
-        >
-          Simple, transparent pricing — no hidden fees
-        </p>
+      <section id="packages" className="sec">
+        <SectionHead eyebrow="Packages" title="Pick Your" accent="Sound" sub="Simple, transparent pricing with no hidden fees. Tap a package to see everything included." />
 
         <div
           style={{
@@ -424,8 +237,12 @@ export default function BookingLanding() {
         </div>
       </section>
 
+      <AboutSection />
+      <FaqSection />
+      <CtaBand onBook={scrollToForm} />
+
       {/* ── Booking Form ── */}
-      <section
+      <section id="book"
         ref={formRef}
         style={{
           padding: '4rem 1.5rem 6rem',
@@ -433,30 +250,10 @@ export default function BookingLanding() {
           margin: '0 auto',
         }}
       >
-        <h2
-          style={{
-            fontFamily: 'Orbitron, sans-serif',
-            fontWeight: 700,
-            fontSize: 'clamp(1.5rem, 4vw, 2.2rem)',
-            textAlign: 'center',
-            marginBottom: '0.75rem',
-            background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}
-        >
-          Request a Booking
-        </h2>
-        <p
-          style={{
-            textAlign: 'center',
-            color: 'rgba(255,255,255,0.55)',
-            marginBottom: '2.5rem',
-            fontSize: '1.05rem',
-          }}
-        >
-          Fill out the form and DJ KJ will get back to you within 24 hours
+        <SectionHead eyebrow="Book DJ KJ" title="Request a" accent="Booking" sub="Fill out the form and DJ KJ will get back to you within 24 hours." />
+        <p style={{ textAlign: 'center', color: 'rgba(255,255,255,0.5)', margin: '-1.75rem 0 2rem', fontSize: '1rem' }}>
+          Prefer to talk first? Call or text{' '}
+          <a href={`tel:${BUSINESS_PHONE}`} style={{ color: '#c4b5fd', fontWeight: 700, textDecoration: 'none' }}>{BUSINESS_PHONE_VANITY}</a>
         </p>
 
         <div
@@ -738,71 +535,7 @@ export default function BookingLanding() {
         </div>
       </section>
 
-      {/* ── Footer ── */}
-      <footer
-        style={{
-          borderTop: '1px solid rgba(255,255,255,0.07)',
-          padding: '3rem 1.5rem',
-          textAlign: 'center',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '0.75rem',
-        }}
-      >
-        <img
-          src="/icons/icon-512.png"
-          alt="DJ KJ"
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            border: '2px solid rgba(139,92,246,0.5)',
-          }}
-        />
-        <p
-          style={{
-            fontFamily: 'Orbitron, sans-serif',
-            fontWeight: 700,
-            fontSize: '0.95rem',
-            color: 'rgba(255,255,255,0.8)',
-            margin: 0,
-            letterSpacing: '0.06em',
-          }}
-        >
-          DJ KJ Sound Lab · Pflugerville, TX
-        </p>
-        <p
-          style={{
-            color: '#00c805',
-            fontWeight: 600,
-            fontSize: '0.95rem',
-            margin: 0,
-          }}
-        >
-          CashApp: $Kjwasington37
-        </p>
-        <p
-          style={{
-            color: 'rgba(255,255,255,0.35)',
-            fontSize: '0.82rem',
-            margin: 0,
-          }}
-        >
-          © 2026 DJ KJ Sound Lab. All rights reserved.
-        </p>
-        <div style={{ display: 'flex', gap: '1.25rem', marginTop: '0.5rem', justifyContent: 'center' }}>
-          <a href="/privacy" style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', textDecoration: 'none' }}>
-            Privacy Policy
-          </a>
-          <a href="/terms" style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.75rem', textDecoration: 'none' }}>
-            Terms & Conditions
-          </a>
-          <a href="/login" style={{ color: 'rgba(255,255,255,0.18)', fontSize: '0.75rem', textDecoration: 'none' }}>
-            Admin
-          </a>
-        </div>
-      </footer>
+      <SiteFooter />
 
       {/* Package Detail Modal */}
       {selectedPackage && (
@@ -966,17 +699,6 @@ export default function BookingLanding() {
         </div>
       )}
 
-      {/* Bounce keyframe via style tag */}
-      <style>{`
-        @keyframes bounce {
-          0%, 100% { transform: translateX(-50%) translateY(0); }
-          50% { transform: translateX(-50%) translateY(8px); }
-        }
-        @keyframes modalIn {
-          from { opacity: 0; transform: scale(0.95) translateY(8px); }
-          to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-      `}</style>
     </div>
   );
 }
