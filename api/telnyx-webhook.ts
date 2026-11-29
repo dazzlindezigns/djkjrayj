@@ -78,6 +78,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           body: JSON.stringify({
             title: '💬 New Message',
             body: `${fromNumber}: ${body.substring(0, 80)}`,
+            url: `/dashboard/booking/${bookings[0].id}`,
           }),
         }).catch(() => {});
       }
