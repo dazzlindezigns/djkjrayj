@@ -287,3 +287,6 @@ grant execute on function djkj.get_survey_booking(uuid) to anon, authenticated;
 grant execute on function djkj.submit_survey(uuid, integer, text, integer, text) to anon, authenticated;
 
 commit;
+
+-- Make the new functions visible to the API immediately.
+notify pgrst, 'reload schema';
