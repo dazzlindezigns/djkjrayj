@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '../supabase';
-import { isMissingFunction } from '../lib/rollout';
 import type { Booking } from '../types';
 import { sendEmail } from '../lib/email';
 
@@ -66,10 +65,7 @@ export default function ClientForm() {
         return;
       }
 
-      let { data, error: err } = await supabase.rpc('get_inquiry_form', { p_token: token });
-      if (isMissingFunction(err)) {
-        ({ data, error: err } = await supabase.from('bookings').select('*, clients(*)').eq('inquiry_token', token).single());
-      }
+      const { data, error: err } = await supabase.rpc('get_inquiry_form', { p_token: token });
 
       if (err || !data) {
         setError('This link is invalid or has expired.');
@@ -134,17 +130,7 @@ export default function ClientForm() {
       sms_opt_in: smsOptIn,
     };
 
-    let { error: updateError } = await supabase.rpc('submit_inquiry_form', { p_token: token, p_data: formData });
-    if (isMissingFunction(updateError)) {
-      ({ error: updateError } = await supabase
-        .from('bookings')
-        .update({
-          ...formData,
-          status: 'inquiry_submitted',
-          sms_opt_in_at: smsOptIn ? new Date().toISOString() : null,
-        })
-        .eq('id', booking.id));
-    }
+    const { error: updateError } = await supabase.rpc('submit_inquiry_form', { p_token: token, p_data: formData });
 
     if (updateError) {
       setError('Failed to submit. Please try again.');
